@@ -62,7 +62,7 @@
   <h3>Connection</h3>
   <div class="container">
     <div class="row">
-        <p id="connectingVersion">Cleancab App Version: 1.10</p>
+        <p id="connectingVersion">Cleancab App Version: 1.10a</p>
     </div>
     <div class="row">
       <div style="width: 100%;height: 150px;background-image: url('tech/cleancab.png'); background-repeat: no-repeat; background-size: contain; background-position: center;">
@@ -7028,6 +7028,23 @@ window.onerror = function myErrorHandler(errorMsg, url, lineNumber) {
 
 let tableData = [];
 
+function calculateReportCRC32(values)
+{
+  const input = values.map(value => String(value ?? "").trim()).join("|");
+  let crc = 0xFFFFFFFF;
+
+  for (let i = 0; i < input.length; i++)
+  {
+    crc ^= input.charCodeAt(i);
+    for (let bit = 0; bit < 8; bit++)
+    {
+      crc = (crc >>> 1) ^ ((crc & 1) ? 0xEDB88320 : 0);
+    }
+  }
+
+  return ((crc ^ 0xFFFFFFFF) >>> 0).toString(16).toUpperCase().padStart(8, "0");
+}
+
 // Add rows dynamically
 function addRow(name, value) 
 {
@@ -7061,6 +7078,7 @@ function sanitizeFilename(inputName)
 
 async function generatePDF() 
 {
+  tableData = [];
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
 
@@ -7182,10 +7200,23 @@ async function generatePDF()
   addRow({content: "Notes", colSpan:2, styles: { halign: 'left', fillColor: [220, 220, 220], fontStyle: 'bold' }}, "");
   addRow({content: document.querySelector("#pdfNotes").value, colSpan:2, style: { halign: 'left'}}, "");
 
+  const customerName = document.querySelector("#pdfCustomerName").value.trim();
+  const customerContact = document.querySelector("#pdfCustomerContact").value.trim();
+  const reportCompany = item.savedInstallerCompany || "";
+  const reportDate = item.savedInstalledDate || "";
+  const fanSpeed = sFanSpeedBar.textContent.trim();
+  const currentPressure = sPressureBar.textContent.trim();
+  const currentCO2 = sCO2Bar.textContent.trim();
+  const voltage12V = document.querySelector("#sAdcVoltage0").value;
+  const voltage24V = document.querySelector("#sAdcVoltage1").value;
+  const crc = calculateReportCRC32([
+    customerName, reportCompany, reportDate, customerContact,
+    fanSpeed, currentPressure, currentCO2
+  ]);
+
   // Generate table
   doc.autoTable({
     startY: 55,
-    //head: [['Item Name', 'Value']],
     body: tableData,
     columnStyles: {
         0: { cellWidth: 80 },
@@ -7193,7 +7224,31 @@ async function generatePDF()
     },
     theme: 'grid'
   });
- 
+
+  // Add a compact readings and integrity section at the end of the report.
+  let footerY = doc.lastAutoTable.finalY + 8;
+  if (footerY + 35 > doc.internal.pageSize.getHeight() - 12)
+  {
+    doc.addPage();
+    footerY = 20;
+  }
+  doc.setFontSize(10);
+  doc.setFont("helvetica", "bold");
+  doc.text("Current Readings", 15, footerY);
+  doc.setFont("helvetica", "normal");
+  doc.text(`Fan speed: ${fanSpeed || "Unavailable"}`, 15, footerY + 6);
+  doc.text(`Pressure: ${currentPressure || "Unavailable"}`, 15, footerY + 12);
+  doc.text(`CO2 setting: ${currentCO2 || "Unavailable"}`, 15, footerY + 18);
+  const voltage12VAvailable = voltage12V && voltage12V.toLowerCase() !== "unknown";
+  const voltage24VAvailable = voltage24V && voltage24V.toLowerCase() !== "unknown";
+  const voltageLine = [
+    voltage12VAvailable ? `12V: ${voltage12V}` : "",
+    voltage24VAvailable ? `24V: ${voltage24V}` : ""
+  ].filter(Boolean).join("    ") || "Unavailable";
+  doc.text(`Voltage: ${voltageLine}`, 15, footerY + 24);
+  doc.setFont("helvetica", "bold");
+  doc.text(`CRC-32: ${crc}`, 15, footerY + 31);
+
   let filename = sanitizeFilename(document.querySelector("#pdfFileName").value)
   
   // Save PDF
