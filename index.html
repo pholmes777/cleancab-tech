@@ -329,6 +329,18 @@
         <input type="text" id="sCO2State" readonly value="Disabledx">
       </div>
     </div>
+    <div class="row" id="adcVoltage2Div" style="display:none">
+      <div class="col-35"><label>Motor 0-10V</label></div>
+      <div class="col-65"><input type="text" id="sAdcVoltage2" readonly value="unknown"></div>
+    </div>
+    <div class="row" id="adcVoltage0Div" style="display:none">
+      <div class="col-35"><label>12V</label></div>
+      <div class="col-65"><input type="text" id="sAdcVoltage0" readonly value="unknown"></div>
+    </div>
+    <div class="row" id="adcVoltage1Div" style="display:none">
+      <div class="col-35"><label>24V</label></div>
+      <div class="col-65"><input type="text" id="sAdcVoltage1" readonly value="unknown"></div>
+    </div>
     </form>
   </div>
 </div>  
@@ -4429,6 +4441,7 @@ const sCO2Bar = document.querySelector("#sCO2Bar");
 const sAtmosphericPressure = document.querySelector("#sAtmosphericPressure");
 const sTemperature = document.querySelector("#sTemperature");
 const sHumity = document.querySelector("#sHumity");
+const sAdcVoltage = [document.querySelector("#sAdcVoltage0"), document.querySelector("#sAdcVoltage1"), document.querySelector("#sAdcVoltage2")];
 const sDoorState = document.querySelector("#sDoorState");
 const sAlarmState = document.querySelector("#sAlarmState");
 const sCO2State = document.querySelector("#sCO2State");
@@ -4469,6 +4482,7 @@ class blueToothStatus extends blueToothIf
       var atmosphericDiv = document.querySelector("#atmosphericDiv");
       var temperatureDiv = document.querySelector("#temperatureDiv");
       var humityDiv = document.querySelector("#humityDiv");
+      var adcVoltageDivs = [document.querySelector("#adcVoltage0Div"), document.querySelector("#adcVoltage1Div"), document.querySelector("#adcVoltage2Div")];
 
       if (protocolVersion < 2)
       {
@@ -4477,6 +4491,9 @@ class blueToothStatus extends blueToothIf
         atmosphericDiv.style.display = "none";
         temperatureDiv.style.display = "none";
         humityDiv.style.display = "none";
+        adcVoltageDivs[0].style.display = "none";
+        adcVoltageDivs[1].style.display = "none";
+        adcVoltageDivs[2].style.display = "block";
       }
       else
       {
@@ -4485,6 +4502,9 @@ class blueToothStatus extends blueToothIf
         atmosphericDiv.style.display = "block";
         temperatureDiv.style.display = "block";
         humityDiv.style.display = "block";
+        adcVoltageDivs[0].style.display = (supportedBitmap & 0x04) ? "block" : "none";
+        adcVoltageDivs[1].style.display = (supportedBitmap & 0x04) ? "block" : "none";
+        adcVoltageDivs[2].style.display = "block";
       }
     }
 
@@ -4519,6 +4539,11 @@ class blueToothStatus extends blueToothIf
         
         sFanSpeedBar.style.width = fan + '%';
         sFanSpeedBar.innerHTML = fan + '%';
+
+        if (!(supportedBitmap & 0x04))
+        {
+            sAdcVoltage[2].value = (fan / 10).toFixed(1) + " V";
+        }
 
         sDoorState.value = this.valueToText(readValue.getUint8(1), "Closed", "Disabled", "Opened");
         if (protocolVersion < 2)
@@ -4604,6 +4629,15 @@ class blueToothStatus extends blueToothIf
           idx += 4;
           sRecirculateFilterTime.value = toHours(readValue.getUint32(idx, true));
           idx += 4;
+
+          if (supportedBitmap & 0x04)
+          {
+            for (let channel = 0; channel < 3; channel++)
+            {
+              sAdcVoltage[channel].value = (readValue.getInt32(idx, true) / 1000).toFixed(1) + " V";
+              idx += 4;
+            }
+          }
         }
         else
         {
